@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rifa - Seleção de Números</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+    /* (Opcional) destaque visual das dezenas selecionadas */
+    td.selecionado { background-color: #90ee90; }
+    td.indisponivel { background-color: #d3d3d3; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Selecione até 2 Dezenas da Rifa</h1>
+        <table id="dezenas-table">
+            <thead>
+                <tr>
+                    <th colspan="6">Dezenas</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Números gerados dinamicamente -->
+            </tbody>
+        </table>
+
+        <div id="form-container" class="form-container" style="display:none;">
+            <h2>Preencha seus dados</h2>
+            <form id="user-info-form">
+                <label for="nome">Nome:</label>
+                <input type="text" id="nome" required>
+                <label for="telefone">Telefone:</label>
+                <input type="text" id="telefone" required>
+                <input type="hidden" id="dezenas" name="dezenas">
+                <input type="hidden" id="data" name="data">
+                <button type="submit">Confirmar</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const tableBody = document.querySelector('#dezenas-table tbody');
+        const formContainer = document.getElementById('form-container');
+        const form = document.getElementById('user-info-form');
+        const dezenasInput = document.getElementById('dezenas');
+        const dataInput = document.getElementById('data');
+        let selectedCells = [];
+        const maxSelections = 2;
+
+        let count = 1;
+        const totalRows = 7;
+        const totalColumns = 6;
+
+        // Gera tabela de dezenas
+        for (let row = 0; row < totalRows; row++) {
+            const tr = document.createElement('tr');
+            for (let col = 0; col < totalColumns; col++) {
+                if (count <= 42) {
+                    const td = document.createElement('td');
+                    td.textContent = count;
+                    td.setAttribute('data-dezena', count);
+                    td.addEventListener('click', handleDezenaClick);
+                    tr.appendChild(td);
+                    count++;
+                }
+            }
+            tableBody.appendChild(tr);
+        }
+
+        // Consulta dezenas indisponíveis e bloqueia na tabela
+        fetch('indisponiveis.php')
+            .then(response => response.json())
+            .then(indisponiveis => {
+                indisponiveis.forEach(num => {
+                    const cell = document.querySelector(`td[data-dezena='${num}']`);
+                    if (cell) {
+                        cell.classList.add('indisponivel');
+                        cell.style.backgroundColor = '#d3d3d3';
+                    }
+                });
+            });
+
+        function handleDezenaClick(event) {
+            const cell = event.target;
+            const dezena = cell.getAttribute('data-dezena');
+            if (cell.classList.contains('indisponivel')) return;
+
+            if (cell.classList.contains('selecionado')) {
+                cell.classList.remove('selecionado');
+                selectedCells = selectedCells.filter(n => n !== dezena);
+                if (selectedCells.length < maxSelections) {
+                    formContainer.style.display = 'none';
+                }
+                return;
+            }
+
+            if (selectedCells.length < maxSelections) {
+                cell.classList.add('selecionado');
+                selectedCells.push(dezena);
+                if (selectedCells.length === maxSelections) {
+                    formContainer.style.display = 'block';
+                    dezenasInput.value = JSON.stringify(selectedCells);
+                    dataInput.value = new Date().toLocaleString();
+                }
+            } else {
+                alert('Você só pode selecionar até 2 dezenas.');
+            }
+        }
+
+        form.onsubmit = function (event) {
+            event.preventDefault();
+            const nome = document.getElementById('nome').value;
+            const telefone = document.getElementById('telefone').value;
+            const dezenas = selectedCells;
+
+            if (nome && telefone && dezenas.length === 2) {
+                fetch('process_form.php', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ nome, telefone, dezenas, data: dataInput.value })
+                })
+                .then(response => response.json())
+                .then(result => {
+                    if (result.success) {
+                        dezenas.forEach(num => {
+                            const cell = document.querySelector(`td[data-dezena='${num}']`);
+                            if (cell) {
+                                cell.classList.add('indisponivel');
+                                cell.classList.remove('selecionado');
+                                cell.style.backgroundColor = '#d3d3d3';
+                            }
+                        });
+                        formContainer.style.display = 'none';
+                        form.reset();
+                        selectedCells = [];
+                        alert(`Dezenas ${dezenas.join(', ')} escolhidas com sucesso!`);
+                    } else {
+                        alert(result.message || "Erro: tente novamente");
+                    }
+                })
+                .catch(() => {
+                    alert("Erro ao conectar ao servidor.");
+                });
+            } else {
+                alert('Escolha 2 dezenas e preencha todos os campos.');
+            }
+        };
+    });
+    </script>
+</body>
+</html>
